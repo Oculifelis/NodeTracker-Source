@@ -3,6 +3,10 @@
     {
       "id": "technomancy:node_dynamo",
       "required": false
+    },
+    {
+      "id": "praxismechanica:node_dynamo",
+      "required": false
     }
   ]
 }

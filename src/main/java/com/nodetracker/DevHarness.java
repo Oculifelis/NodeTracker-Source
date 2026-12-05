@@ -18,7 +18,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
@@ -137,7 +136,12 @@ final class DevHarness {
                     com.leclowndu93150.thaumaturge.api.items.GogglesAccess.wearsRevealingGear(mc.player),
                     mc.player.getEyePosition(), mc.player.getViewVector(1.0F), mc.level.getBlockState(node), be,
                     be instanceof BlockEntityNode n ? n.getAspects().sortedByAmount() : null);
-            NodeScanner.onUse(InteractionHand.MAIN_HAND);
+            net.minecraft.client.KeyMapping.click(mc.options.keyUse.getKey());
+        });
+        STEPS.add(() -> {
+            if (!NodeLog.has(Minecraft.getInstance().level.dimension().identifier(), node)) {
+                throw new IllegalStateException("Use key did not record the target node");
+            }
             LOG.info("NTTEST scanned: {} node(s) logged {}", NodeLog.nodes().size(), NodeLog.nodes());
         });
         STEPS.add(() -> Minecraft.getInstance().setScreen(new NodeListScreen()));

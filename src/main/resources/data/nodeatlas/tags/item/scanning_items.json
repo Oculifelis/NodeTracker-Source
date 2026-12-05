@@ -1,0 +1,8 @@
+{
+  "values": [
+    {
+      "id": "thaumaturge:thaumometer",
+      "required": false
+    }
+  ]
+}

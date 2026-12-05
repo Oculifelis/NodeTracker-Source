@@ -37,6 +37,6 @@
   "nodeatlas.configuration.xaero": "Xaero's waypoints",
   "nodeatlas.configuration.ftbChunks": "FTB Chunks markers",
   "nodeatlas.configuration.mapLabels": "Labels on JourneyMap",
-  "nodeatlas.message.drained": "Aura node at %s %s %s is being drained",
+  "nodeatlas.message.save_failed": "Could not save the node log. Check the game log and rejoin after repair.",
   "nodeatlas.message.near_tool": "Aura node at %s %s %s logged near %s"
 }

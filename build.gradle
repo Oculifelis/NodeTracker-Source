@@ -13,10 +13,13 @@ base {
 java.toolchain.languageVersion = JavaLanguageVersion.of(25)
 
 repositories {
+    mavenCentral()
     flatDir { dirs 'libs' }
 }
 
 dependencies {
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.10.2'
     // Local copies of the jars installed in the Simply NeoForged instance (not committed, see libs/README.md).
     implementation files('libs/thaumaturge-26.1.2-NeoForge-1.1.0.jar')
     runtimeOnly files('libs/curios-neoforge-15.0.0+26.1.2.jar')
@@ -82,7 +85,25 @@ tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
 }
 
-// LegacyFilesTest is a plain main-method check, not a JUnit test
-tasks.named("test") {
-    failOnNoDiscoveredTests = false
+if (project.hasProperty('scanPlaytest')) {
+    sourceSets.main.java.srcDir('tools/scan-playtest/java')
+}
+
+sourceSets.test.compileClasspath += sourceSets.main.compileClasspath
+
+sourceSets.test.runtimeClasspath += sourceSets.main.compileClasspath
+
+tasks.named('test') {
+    useJUnitPlatform()
+}
+
+// Release jar name, the same format for every mod and MC version: <modid>-<mc>-<version>.jar
+afterEvaluate {
+    def releaseVersion = project.version.toString().replaceFirst(/\+(?:mc)?\d+(?:\.\d+)*/, '').replaceFirst(/-(?:neoforge|forge|fabric)$/, '')
+    def releaseJar = ['remapJar', 'reobfJar', 'jar'].collect { tasks.findByName(it) }.find { it instanceof AbstractArchiveTask }
+    if (releaseJar != null) releaseJar.archiveFileName.set("${project.mod_id}-${project.minecraft_version}-${releaseVersion}.jar")
+}
+
+if (project.hasProperty('scanToolTest')) {
+    apply from: 'tools/scan-test/check.gradle'
 }
