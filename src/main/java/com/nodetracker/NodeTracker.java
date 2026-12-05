@@ -2,6 +2,7 @@ package com.nodetracker;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.logging.LogUtils;
+import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.file.Path;
 import net.minecraft.client.KeyMapping;
@@ -62,29 +63,32 @@ public final class NodeTracker {
         });
         NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingIn e) -> {
             Path game = Minecraft.getInstance().gameDirectory.toPath();
-            String folder = worldFolder(e);
-            Path nodes = game.resolve(MODID).resolve(folder).resolve("nodes.json");
-            LegacyFiles.adoptQuietly(game.resolve(LegacyFiles.OLD).resolve(folder).resolve("nodes.json"), nodes);
-            NodeLog.open(nodes);
+            try {
+                NodeLog.open(worldLog(game, e));
+            } catch (IOException ex) {
+                NodeLog.close();
+                LOG.error("Could not prepare the node log", ex);
+            }
         });
         NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut e) -> NodeLog.close());
         DevHarness.register();
         com.nodetracker.map.MapMarkers.register(modBus);
     }
 
-    /** The save folder's name in single player, else host_port of the server (the original's naming). */
-    private static String worldFolder(ClientPlayerNetworkEvent.LoggingIn e) {
-        var server = Minecraft.getInstance().getSingleplayerServer();
-        String name;
+    private static Path worldLog(Path game, ClientPlayerNetworkEvent.LoggingIn e) throws IOException {
+        var mc = Minecraft.getInstance();
+        var server = mc.getSingleplayerServer();
         if (server != null) {
-            var root = server.getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize().getFileName();
-            name = root == null ? "sp_world" : root.toString();
-        } else if (e.getConnection().getRemoteAddress() instanceof InetSocketAddress address) {
-            name = address.getHostString() + "_" + address.getPort();
-        } else {
-            name = "server";
+            var root = server.getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize();
+            return LegacyFiles.worldLog(game, root.getFileName().toString());
         }
-        return name.replaceAll("[^A-Za-z0-9._ -]", "_");
+        if (e.getConnection().getRemoteAddress() instanceof InetSocketAddress address) {
+            String legacy = address.getHostString() + "_" + address.getPort();
+            var entry = mc.getCurrentServer();
+            String endpoint = entry == null ? legacy : entry.ip;
+            return LegacyFiles.serverLog(game, endpoint, legacy);
+        }
+        throw new IOException("Unknown server address");
     }
 
     public static ResourceLocation id(String path) {

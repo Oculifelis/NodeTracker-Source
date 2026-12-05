@@ -24,6 +24,10 @@
       "id": "technomancy:node_fabricator",
       "required": false
     },
+    {
+      "id": "praxismechanica:node_fabricator",
+      "required": false
+    },
     "#nodeatlas:node_drainers"
   ]
 }

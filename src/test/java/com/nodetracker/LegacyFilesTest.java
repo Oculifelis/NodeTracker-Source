@@ -3,10 +3,9 @@ package com.nodetracker;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-/** Plain check of the old-folder migration: java -cp build/classes/java/main src/test/java/com/nodetracker/LegacyFilesTest.java */
 public final class LegacyFilesTest {
-    public static void main(String[] args) throws Exception {
-        Path game = Files.createTempDirectory("nodeatlas-test");
+    @org.junit.jupiter.api.Test
+    void adoptsOldFilesOnce(@org.junit.jupiter.api.io.TempDir Path game) throws Exception {
         Path old = game.resolve("nodetracker").resolve("My World").resolve("nodes.json");
         Path now = game.resolve("nodeatlas").resolve("My World").resolve("nodes.json");
         Files.createDirectories(old.getParent());
@@ -22,13 +21,12 @@ public final class LegacyFilesTest {
         Path newCfg = game.resolve("nodeatlas-client.toml");
         Files.writeString(oldCfg, "arrowSize = 3\n");
         check("config copied", LegacyFiles.adopt(oldCfg, newCfg) && Files.readString(newCfg).equals("arrowSize = 3\n"));
-        System.out.println("ALL PASS");
     }
 
     private static void check(String name, boolean ok) {
         System.out.println((ok ? "PASS " : "FAIL ") + name);
         if (!ok) {
-            System.exit(1);
+            throw new AssertionError(name);
         }
     }
 }

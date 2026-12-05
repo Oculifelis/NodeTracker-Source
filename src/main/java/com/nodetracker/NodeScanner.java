@@ -2,7 +2,6 @@ package com.nodetracker;
 
 import com.leclowndu93150.thaumaturge.api.items.GogglesAccess;
 import com.leclowndu93150.thaumaturge.content.aura.node.BlockEntityNode;
-import com.leclowndu93150.thaumaturge.registry.TTItems;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -39,7 +38,7 @@ final class NodeScanner {
         Minecraft mc = Minecraft.getInstance();
         var player = mc.player;
         if (player == null || mc.level == null
-                || !player.getItemInHand(hand).is(TTItems.THAUMOMETER.get()) && !GogglesAccess.wearsRevealingGear(player)) {
+                || !ScanItems.accepts(player.getItemInHand(hand), mc.level.registryAccess()) && !GogglesAccess.wearsRevealingGear(player)) {
             return;
         }
         Vec3 eye = player.getEyePosition();
@@ -74,7 +73,7 @@ final class NodeScanner {
         boolean known = NodeLog.has(dim, pos);
         List<String> tools = new ArrayList<>();
         Component firstTool = null;
-        boolean drained = false;
+        Component firstDrainer = null;
         for (BlockPos p : BlockPos.betweenClosed(pos.offset(-TOOL_RADIUS, -TOOL_RADIUS, -TOOL_RADIUS),
                 pos.offset(TOOL_RADIUS, TOOL_RADIUS, TOOL_RADIUS))) {
             BlockState state = mc.level.getBlockState(p);
@@ -82,7 +81,9 @@ final class NodeScanner {
             if (!drainer && !state.is(NODE_TOOLS)) {
                 continue;
             }
-            drained |= drainer;
+            if (drainer && firstDrainer == null) {
+                firstDrainer = state.getBlock().getName();
+            }
             String id = BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString();
             if (!tools.contains(id)) {
                 tools.add(id);
@@ -91,9 +92,10 @@ final class NodeScanner {
                 }
             }
         }
-        NodeLog.record(new TrackedNode(dim, pos.immutable(), node.getNodeType().getSerializedName(),
-                Optional.ofNullable(node.getNodeModifier()).map(m -> m.getSerializedName()), aspects, System.currentTimeMillis(), List.copyOf(tools), drained));
-        mc.player.displayClientMessage(drained ? Component.translatable("nodeatlas.message.drained", pos.getX(), pos.getY(), pos.getZ())
+        boolean saved = NodeLog.record(new TrackedNode(dim, pos.immutable(), node.getNodeType().getSerializedName(),
+                Optional.ofNullable(node.getNodeModifier()).map(m -> m.getSerializedName()), aspects, System.currentTimeMillis(), List.copyOf(tools), firstDrainer != null));
+        mc.player.displayClientMessage(!saved ? Component.translatable("nodeatlas.message.save_failed")
+                : firstDrainer != null ? Component.translatable("nodeatlas.message.near_tool", pos.getX(), pos.getY(), pos.getZ(), firstDrainer)
                 : firstTool != null ? Component.translatable("nodeatlas.message.near_tool", pos.getX(), pos.getY(), pos.getZ(), firstTool)
                 : Component.translatable(known ? "nodeatlas.message.updated" : "nodeatlas.message.logged",
                 pos.getX(), pos.getY(), pos.getZ()), true);
