@@ -16,7 +16,7 @@ final class ScanItems {
 
     static boolean accepts(ItemStack held, HolderLookup.Provider registries) {
         // A remote server can run Thaumaturge without Node Atlas or its tag.
-        if (registries.lookupOrThrow(Registries.ITEM).get(SCANNERS).isEmpty()) {
+        if (AtlasTags.missing(SCANNERS, registries)) {
             return held.is(TTItems.THAUMOMETER.get());
         }
         return held.is(SCANNERS);

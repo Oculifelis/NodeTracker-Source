@@ -24,6 +24,7 @@ public final class JourneyMapMarkers implements IClientPlugin {
     private static IClientAPI api;
     private static Object shown;
     private static boolean failed;
+    private static boolean drawn;
 
     @Override
     public String getModId() {
@@ -42,16 +43,22 @@ public final class JourneyMapMarkers implements IClientPlugin {
             shown = null;
             return;
         }
-        Object key = List.of(NodeLog.version(), MarkerStyle.version(), NodeConfig.JOURNEYMAP.get(), NodeConfig.MAP_LABELS.get(),
+        if (!NodeConfig.JOURNEYMAP.get()) {
+            if (drawn) {
+                api.removeAll(NodeTracker.MODID);
+                drawn = false;
+            }
+            shown = null;
+            return;
+        }
+        Object key = List.of(NodeLog.version(), MarkerStyle.version(), NodeConfig.MAP_LABELS.get(),
                 System.identityHashCode(mc.level));
         if (key.equals(shown)) {
             return;
         }
         shown = key;
         api.removeAll(NodeTracker.MODID);
-        if (!NodeConfig.JOURNEYMAP.get()) {
-            return;
-        }
+        drawn = true;
         boolean labels = NodeConfig.MAP_LABELS.get();
         int count = 0;
         for (TrackedNode node : NodeLog.nodes()) {

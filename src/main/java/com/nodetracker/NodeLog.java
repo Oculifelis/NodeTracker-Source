@@ -5,10 +5,12 @@ import com.google.gson.JsonParser;
 import com.mojang.serialization.JsonOps;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.channels.FileChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import com.mojang.logging.LogUtils;
 import org.slf4j.Logger;
 import java.util.ArrayList;
@@ -90,13 +92,19 @@ public final class NodeLog {
         if (file == null) {
             return false;
         }
-        List<TrackedNode> next = new ArrayList<>(NODES);
-        next.removeIf(n -> n.sameSpot(node.dimension(), node.pos()));
-        if (keep) {
-            next.add(node);
-        }
+        List<TrackedNode> next;
+        // Another client can share this file, so each change starts from what is on disk now.
         try {
-            save(next);
+            Files.createDirectories(file.getParent());
+            try (var channel = FileChannel.open(file.resolveSibling("nodes.lock"), StandardOpenOption.CREATE, StandardOpenOption.WRITE);
+                    var lock = channel.lock()) {
+                next = new ArrayList<>(Files.exists(file) ? read(file) : NODES);
+                next.removeIf(n -> n.sameSpot(node.dimension(), node.pos()));
+                if (keep) {
+                    next.add(node);
+                }
+                write(file, next);
+            }
         } catch (IOException | RuntimeException e) {
             LOG.error("Could not save {}", file, e);
             return false;
@@ -114,7 +122,7 @@ public final class NodeLog {
         return NODES.stream().anyMatch(n -> n.sameSpot(dim, pos));
     }
 
-    private static void save(List<TrackedNode> nodes) throws IOException {
+    static void write(Path file, List<TrackedNode> nodes) throws IOException {
         var json = TrackedNode.CODEC.listOf().encodeStart(JsonOps.INSTANCE, nodes).getOrThrow();
         Path parent = Files.createDirectories(file.getParent());
         Path temp = Files.createTempFile(parent, ".nodes-", ".tmp");

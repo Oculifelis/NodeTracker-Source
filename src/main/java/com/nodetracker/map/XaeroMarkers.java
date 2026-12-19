@@ -45,6 +45,13 @@ final class XaeroMarkers {
             forget();
             return;
         }
+        if (!NodeConfig.XAERO.get()) {
+            if (set != null) {
+                set.removeAll(OURS);
+                forget();
+            }
+            return;
+        }
         MinimapSession session = BuiltInHudModules.MINIMAP.getCurrentSession();
         if (session == null) {
             return;
@@ -55,7 +62,7 @@ final class XaeroMarkers {
             return;
         }
         var dim = mc.level.dimension().identifier();
-        Object key = List.of(NodeLog.version(), MarkerStyle.version(), NodeConfig.XAERO.get(), dim);
+        Object key = List.of(NodeLog.version(), MarkerStyle.version(), dim);
         if (current == set && key.equals(shown)) {
             return;
         }
@@ -65,9 +72,6 @@ final class XaeroMarkers {
         OURS.clear();
         set = current;
         shown = key;
-        if (!NodeConfig.XAERO.get()) {
-            return;
-        }
         int colours = WaypointColor.values().length;
         for (TrackedNode node : NodeLog.nodes()) {
             if (!node.dimension().equals(dim)) {
