@@ -116,4 +116,64 @@ public final class AtlasRulesTest {
         assertTrue(AtlasTags.shippedBlocks("node_tools").containsAll(AtlasTags.shippedBlocks("node_drainers")));
         assertTrue(AtlasTags.shippedBlocks("node_tools").contains("thaumaturgicbases:node_linker"));
     }
+
+    @Test
+    void savesWithOtherCharactersKeepTheirOldLog() throws Exception {
+        for (String name : List.of("New World (1)", "Bob's Base", "W\u00f6rld", "Skyblock [v2]")) {
+            String legacy = LegacyFiles.legacyName(name);
+            put("nodeatlas/" + legacy + "/nodes.json", node(7, 3, 5));
+            Path log = LegacyFiles.worldLog(game, name, 9);
+            assertEquals(List.of(node(7, 3, 5)), NodeLog.read(log), name);
+            assertTrue(Files.exists(game.resolve("nodeatlas/" + legacy + "/nodes.json")), name);
+        }
+        assertEquals("New World _1_", LegacyFiles.legacyName("New World (1)"));
+        assertEquals("W_rld", LegacyFiles.legacyName("W\u00f6rld"));
+    }
+
+    @Test
+    void worldOpenedOnTheBrokenBuildGetsItsOldNodesOnce() throws Exception {
+        // 0.3.1.1 opened "Bob's Base" without its old log: a new log with one newer scan of an old spot and one new spot.
+        put("nodeatlas/Bob_s Base/nodes.json", node(1, 2, 5), node(2, 4, 5));
+        put("nodeatlas/worlds/Bob's Base/nodes.json", node(1, 9, 50), node(3, 1, 50));
+        Files.writeString(game.resolve("nodeatlas/worlds/Bob's Base/seed.txt"), "9");
+        Path log = LegacyFiles.worldLog(game, "Bob's Base", 9);
+        List<TrackedNode> merged = NodeLog.read(log);
+        assertEquals(3, merged.size());
+        assertTrue(merged.contains(node(1, 9, 50)), "newer scan kept");
+        assertTrue(merged.contains(node(2, 4, 5)), "old spot added");
+        assertTrue(merged.contains(node(3, 1, 50)), "new spot kept");
+        // Deleting a node afterwards stays deleted.
+        NodeLog.write(log, List.of(node(3, 1, 50)));
+        assertEquals(List.of(node(3, 1, 50)), NodeLog.read(LegacyFiles.worldLog(game, "Bob's Base", 9)));
+    }
+
+    @Test
+    void sharedOrUnsafeOldNamesAreNotRead() throws Exception {
+        put("nodeatlas/Bob_s Base/nodes.json", node(1, 2, 5));
+        Files.createDirectories(game.resolve("saves/Bob's Base"));
+        Files.createDirectories(game.resolve("saves/Bob_s Base"));
+        assertFalse(Files.exists(LegacyFiles.worldLog(game, "Bob's Base", 1)));
+        put("nodeatlas/0_0_0_0_0_0_0_1_25565/nodes.json", node(1, 2, 5));
+        assertFalse(Files.exists(LegacyFiles.worldLog(game, "0_0_0_0_0_0_0_1_25565", 1)));
+        put("nodeatlas/__1_25565/nodes.json", node(1, 2, 5));
+        assertFalse(Files.exists(LegacyFiles.worldLog(game, "__1_25565", 1)));
+        put("nodeatlas/__ ___/nodes.json", node(1, 2, 5));
+        assertFalse(Files.exists(LegacyFiles.worldLog(game, "\u68ee\u6797 \u5c71\u8c37\u6751", 1)));
+        for (String bad : List.of("..", ".", " ", "worlds", "Servers", "a/b", "a\\b", "")) {
+            assertTrue(LegacyFiles.legacyLogs(game, bad).isEmpty(), bad);
+        }
+        for (Path p : LegacyFiles.legacyLogs(game, "...x")) {
+            assertTrue(p.normalize().startsWith(game.toAbsolutePath().normalize()), p.toString());
+        }
+    }
+
+    @Test
+    void ipv6ServerOpensAndKeepsItsOldLog() throws Exception {
+        put("nodeatlas/0_0_0_0_0_0_0_1_25565/nodes.json", node(4, 2, 5));
+        Path log = LegacyFiles.serverLog(game, "[::1]:25565", "0:0:0:0:0:0:0:1_25565");
+        assertEquals(List.of(node(4, 2, 5)), NodeLog.read(log));
+        assertEquals(log, LegacyFiles.serverLog(game, "[::1]", "0:0:0:0:0:0:0:1_25565"));
+        Path scoped = LegacyFiles.serverLog(game, "[fe80::1%eth0]:25566", "fe80:0:0:0:0:0:0:1%eth0_25566");
+        assertFalse(Files.exists(scoped));
+    }
 }

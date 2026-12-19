@@ -65,7 +65,7 @@ public final class NodeTracker {
             Path game = Minecraft.getInstance().gameDirectory.toPath();
             try {
                 NodeLog.open(worldLog(game, e));
-            } catch (IOException ex) {
+            } catch (IOException | RuntimeException ex) {
                 NodeLog.close();
                 LOG.error("Could not prepare the node log", ex);
             }
