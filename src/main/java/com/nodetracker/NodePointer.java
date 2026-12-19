@@ -22,7 +22,7 @@ final class NodePointer implements LayeredDraw.Layer {
         Minecraft mc = Minecraft.getInstance();
         var player = mc.player;
         TrackedNode node = NodeLog.marked();
-        if (player == null || mc.level == null || node == null || mc.options.hideGui
+        if (!NodeConfig.SHOW_ARROW.get() || player == null || mc.level == null || node == null || mc.options.hideGui
                 || !node.dimension().equals(mc.level.dimension().location()) || !GogglesAccess.wearsRevealingGear(player)) {
             return;
         }

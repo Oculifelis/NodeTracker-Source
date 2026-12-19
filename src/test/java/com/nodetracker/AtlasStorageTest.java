@@ -17,8 +17,8 @@ public final class AtlasStorageTest {
         var dim = ResourceLocation.fromNamespaceAndPath("minecraft", "overworld");
         var node = new TrackedNode(dim, new BlockPos(1, 64, 2), "normal", Optional.empty(),
                 Map.of("thaumaturge:aer", 12), 42, List.of(), false);
-        Path first = LegacyFiles.worldLog(game, "世界");
-        Path second = LegacyFiles.worldLog(game, "基地");
+        Path first = LegacyFiles.worldLog(game, "世界", 1);
+        Path second = LegacyFiles.worldLog(game, "基地", 1);
         NodeLog.open(first);
         check(NodeLog.record(node), "save a scan");
         NodeLog.open(second);
@@ -41,16 +41,16 @@ public final class AtlasStorageTest {
         Path old = game.resolve("nodeatlas/My World/nodes.json");
         Files.createDirectories(old.getParent());
         Files.copy(first, old);
-        Path migrated = LegacyFiles.worldLog(game, "My World");
+        Path migrated = LegacyFiles.worldLog(game, "My World", 1);
         check(Files.mismatch(old, migrated) == -1, "migrate a pre-0.3.1 log");
         Files.writeString(old, "[]");
-        check(Files.mismatch(old, LegacyFiles.worldLog(game, "My World")) != -1, "migrate only once");
+        check(Files.mismatch(old, LegacyFiles.worldLog(game, "My World", 1)) != -1, "migrate only once");
         Path ambiguous = game.resolve("nodeatlas/__/nodes.json");
         Files.createDirectories(ambiguous.getParent());
         Files.copy(first, ambiguous);
-        check(!Files.exists(LegacyFiles.worldLog(game, "森林")), "leave ambiguous history unassigned");
+        check(!Files.exists(LegacyFiles.worldLog(game, "森林", 1)), "leave ambiguous history unassigned");
         check(!LegacyFiles.serverLog(game, "example.com", "example.com_25565")
-                .equals(LegacyFiles.worldLog(game, "example.com_25565")), "separate servers and local saves");
+                .equals(LegacyFiles.worldLog(game, "example.com_25565", 1)), "separate servers and local saves");
     }
 
     private static void check(boolean passed, String name) {

@@ -50,7 +50,11 @@ final class FtbChunksMarkers {
             shown = null;
             return;
         }
-        Object key = List.of(NodeLog.version(), MarkerStyle.version(), NodeConfig.FTB_CHUNKS.get());
+        // One last refresh takes the icons away after the setting is turned off.
+        Object key = NodeConfig.FTB_CHUNKS.get() ? List.of(NodeLog.version(), MarkerStyle.version()) : "off";
+        if (shown == null && key.equals("off")) {
+            return;
+        }
         if (!key.equals(shown)) {
             shown = key;
             try {

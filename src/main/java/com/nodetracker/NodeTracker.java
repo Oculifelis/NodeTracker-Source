@@ -80,7 +80,7 @@ public final class NodeTracker {
         var server = mc.getSingleplayerServer();
         if (server != null) {
             var root = server.getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize();
-            return LegacyFiles.worldLog(game, root.getFileName().toString());
+            return LegacyFiles.worldLog(game, root.getFileName().toString(), server.overworld().getSeed());
         }
         if (e.getConnection().getRemoteAddress() instanceof InetSocketAddress address) {
             String legacy = address.getHostString() + "_" + address.getPort();

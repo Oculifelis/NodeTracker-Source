@@ -37,27 +37,26 @@ final class NodeScanner {
     static void onUse(InteractionHand hand) {
         Minecraft mc = Minecraft.getInstance();
         var player = mc.player;
-        if (player == null || mc.level == null
-                || !ScanItems.accepts(player.getItemInHand(hand), mc.level.registryAccess()) && !GogglesAccess.wearsRevealingGear(player)) {
+        if (player == null || mc.level == null) {
+            return;
+        }
+        var registries = mc.level.registryAccess();
+        boolean mainScans = NodeConfig.GOGGLE_SCAN.get() && GogglesAccess.wearsRevealingGear(player)
+                || ScanItems.accepts(player.getItemInHand(InteractionHand.MAIN_HAND), registries);
+        // One key press asks for the main hand first and then the off hand. It is one scan either way.
+        boolean scans = hand == InteractionHand.MAIN_HAND ? mainScans
+                : !mainScans && ScanItems.accepts(player.getItemInHand(hand), registries);
+        if (!scans) {
             return;
         }
         Vec3 eye = player.getEyePosition();
-        Vec3 step = player.getViewVector(1.0F).scale(0.2);
-        BlockPos last = null;
-        for (int i = 0; i * 0.2 <= REACH; i++) {
-            BlockPos pos = BlockPos.containing(eye.add(step.scale(i)));
-            if (pos.equals(last)) {
-                continue;
-            }
-            last = pos;
+        LookRay.find(eye, eye.add(player.getViewVector(1.0F).scale(REACH)),
+                pos -> mc.level.getBlockEntity(pos) instanceof BlockEntityNode,
+                pos -> mc.level.getBlockState(pos).isSolidRender(mc.level, pos)).ifPresent(pos -> {
             if (mc.level.getBlockEntity(pos) instanceof BlockEntityNode node) {
                 log(node, pos);
-                return;
             }
-            if (mc.level.getBlockState(pos).isSolidRender(mc.level, pos)) {
-                return;
-            }
-        }
+        });
     }
 
     private static void log(BlockEntityNode node, BlockPos pos) {
@@ -65,20 +64,23 @@ final class NodeScanner {
         for (var entry : node.getAspects().sortedByAmount()) {
             entry.aspect().unwrapKey().ifPresent(k -> aspects.merge(k.location().toString(), entry.amount(), Integer::sum));
         }
-        if (aspects.isEmpty()) {
-            return;
-        }
         Minecraft mc = Minecraft.getInstance();
         var dim = mc.level.dimension().location();
         boolean known = NodeLog.has(dim, pos);
+        // A drained node only updates an entry that is already there.
+        if (aspects.isEmpty() && !known) {
+            return;
+        }
+        var isDrainer = AtlasTags.blocks(NODE_DRAINERS, mc.level.registryAccess());
+        var isTool = AtlasTags.blocks(NODE_TOOLS, mc.level.registryAccess());
         List<String> tools = new ArrayList<>();
         Component firstTool = null;
         Component firstDrainer = null;
         for (BlockPos p : BlockPos.betweenClosed(pos.offset(-TOOL_RADIUS, -TOOL_RADIUS, -TOOL_RADIUS),
                 pos.offset(TOOL_RADIUS, TOOL_RADIUS, TOOL_RADIUS))) {
             BlockState state = mc.level.getBlockState(p);
-            boolean drainer = state.is(NODE_DRAINERS);
-            if (!drainer && !state.is(NODE_TOOLS)) {
+            boolean drainer = isDrainer.test(state);
+            if (!drainer && !isTool.test(state)) {
                 continue;
             }
             if (drainer && firstDrainer == null) {

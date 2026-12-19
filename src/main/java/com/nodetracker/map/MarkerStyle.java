@@ -43,7 +43,8 @@ public final class MarkerStyle {
 
     private static final Style FALLBACK = new Style(0xFF9A6CFF, 0xFF1A0B2E, "diamond", 9, 13);
     private static Style base = FALLBACK;
-    private static Style marked = new Style(0xFF55FFFF, 0xFF0B2E2E, "diamond", 11, 11);
+    private static final Style MARKED_FALLBACK = new Style(0xFF55FFFF, 0xFF0B2E2E, "diamond", 11, 11);
+    private static Style marked = MARKED_FALLBACK;
     private static final Map<String, Style> TYPES = new HashMap<>();
     private static int version;
 
@@ -77,7 +78,7 @@ public final class MarkerStyle {
 
     static void reload(ResourceManager resources) {
         Style newBase = FALLBACK;
-        Style newMarked = marked;
+        Style newMarked = MARKED_FALLBACK;
         Map<String, Style> types = new HashMap<>();
         var found = resources.getResource(NodeTracker.id("map_markers.json"));
         if (found.isPresent()) {
@@ -92,6 +93,10 @@ public final class MarkerStyle {
                     }
                 }
             } catch (Exception e) {
+                // Nothing half-read is kept: every style goes back to the built-in look.
+                newBase = FALLBACK;
+                newMarked = MARKED_FALLBACK;
+                types.clear();
                 NodeTracker.LOG.warn("Could not read nodeatlas map_markers.json, using the built-in look", e);
             }
         }
