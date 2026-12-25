@@ -3,10 +3,13 @@ package com.nodetracker;
 import com.leclowndu93150.thaumaturge.api.aspect.IAspect;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
+import net.minecraft.core.BlockPos;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
@@ -15,18 +18,24 @@ import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.client.gui.ConfigurationScreen;
 
 /**
- * The original's GuiMain: the scanned nodes of one dimension, ten to a page. The six primal icons along the top filter
- * the list to nodes holding that aspect; the column heads sort by distance or by a primal (most first). Each row can be
+ * The original's GuiMain: the scanned nodes of one dimension, ten to a page. The primal icons along the top (the six base
+ * primals, then any primal a datapack adds) filter the list to nodes holding that aspect; the column heads sort by
+ * distance or by a primal (most first). Each row can be
  * marked for the arrow or deleted. The bottom row cycles dimensions, clears the arrow and opens the config.
  */
 final class NodeListScreen extends Screen {
-    private static final List<String> PRIMALS = List.of("aer", "aqua", "ignis", "ordo", "perditio", "terra");
     private static final int WIDE = 416;
     private static final int ROWS = 10;
     private static final int ROW_H = 14;
     private static final int TOP = 56;
 
     private final List<TrackedNode> shown = new ArrayList<>();
+    private final Map<TrackedNode, Double> distances = new IdentityHashMap<>();
+    private List<String> primals = AtlasView.BASE_PRIMALS;
+    private ResourceLocation seenFrom;
+    private double seenX;
+    private double seenZ;
+    private boolean dimensionHasNodes;
     private ResourceLocation dimension;
     private String filter = "all";
     private String sort = "distance";
@@ -52,20 +61,21 @@ final class NodeListScreen extends Screen {
         top = compact ? TOP + 16 : TOP;
         rowHeight = compact ? ROW_H * 2 : ROW_H;
         rowCount = Math.max(1, Math.min(ROWS, (height - top - 40) / rowHeight));
+        primals = registeredPrimals();
         refresh();
         // Filters: all, then one per primal (icon drawn over the button).
         addRenderableWidget(Button.builder(Component.translatable("nodeatlas.screen.all"), b -> filter("all"))
-                .bounds(width / 2 - 4 * 24, 8, 22, 22).build());
-        for (int i = 0; i < PRIMALS.size(); i++) {
-            String aspect = aspectId(PRIMALS.get(i));
-            addRenderableWidget(Button.builder(Component.empty(), b -> filter(aspect)).bounds(width / 2 - 3 * 24 + i * 24, 8, 22, 22).build());
+                .bounds(filterX(-1), 8, 22, 22).build());
+        for (int i = 0; i < primals.size(); i++) {
+            String aspect = primals.get(i);
+            addRenderableWidget(Button.builder(Component.empty(), b -> filter(aspect)).bounds(filterX(i), 8, 22, 22).build());
         }
         // Column heads that sort.
         addRenderableWidget(Button.builder(Component.translatable("nodeatlas.screen.distance"), b -> sort("distance"))
                 .bounds(left, TOP - 16, 26, 12).build());
-        for (int i = 0; i < PRIMALS.size(); i++) {
-            String aspect = aspectId(PRIMALS.get(i));
-            addRenderableWidget(Button.builder(Component.empty(), b -> sort(aspect)).bounds(primalX(i) - 2, top - 16, 22, 12).build());
+        for (int i = 0; i < primals.size(); i++) {
+            String aspect = primals.get(i);
+            addRenderableWidget(Button.builder(Component.empty(), b -> sort(aspect)).bounds(primalX(i) - 2, top - 16, step() - 1, 12).build());
         }
         // Rows.
         for (int r = 0; r < rowCount && scroll + r < shown.size(); r++) {
@@ -98,15 +108,51 @@ final class NodeListScreen extends Screen {
 
     private void refresh() {
         shown.clear();
+        distances.clear();
+        dimensionHasNodes = false;
         var player = Minecraft.getInstance().player;
+        seenFrom = player == null ? null : player.level().dimension().location();
+        seenX = player == null ? 0 : player.getX();
+        seenZ = player == null ? 0 : player.getZ();
         for (TrackedNode n : NodeLog.nodes()) {
-            if (n.dimension().equals(dimension) && (filter.equals("all") || n.amount(filter) > 0)) {
-                shown.add(n);
+            if (n.dimension().equals(dimension)) {
+                dimensionHasNodes = true;
+                if (filter.equals("all") || n.amount(filter) > 0) {
+                    shown.add(n);
+                    distances.put(n, AtlasView.flatDistance(n.dimension(), n.pos(), seenFrom, seenX, seenZ));
+                }
             }
         }
-        Comparator<TrackedNode> byDistance = Comparator.comparingDouble(n -> player == null ? 0 : flatDistance(n));
-        shown.sort(sort.equals("distance") ? byDistance : Comparator.<TrackedNode>comparingInt(n -> -n.amount(sort)).thenComparing(byDistance));
+        // One distance per rebuild, so the numbers shown always match the order.
+        shown.sort(AtlasView.order(sort, distances::get));
         scroll = Math.max(0, Math.min(scroll, shown.size() - rowCount));
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        var player = Minecraft.getInstance().player;
+        if (player == null) {
+            return;
+        }
+        double dx = player.getX() - seenX;
+        double dz = player.getZ() - seenZ;
+        if (!player.level().dimension().location().equals(seenFrom) || dx * dx + dz * dz >= 4) {
+            rebuildWidgets();
+        }
+    }
+
+    private List<String> registeredPrimals() {
+        var level = Minecraft.getInstance().level;
+        List<String> found = new ArrayList<>();
+        if (level != null) {
+            level.registryAccess().registry(IAspect.REGISTRY_KEY).ifPresent(r -> r.entrySet().forEach(e -> {
+                if (e.getValue().isPrimal()) {
+                    found.add(e.getKey().location().toString());
+                }
+            }));
+        }
+        return AtlasView.primals(found);
     }
 
     private void filter(String aspect) {
@@ -168,16 +214,17 @@ final class NodeListScreen extends Screen {
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         super.render(g, mouseX, mouseY, partialTick);
-        for (int i = 0; i < PRIMALS.size(); i++) {
-            String aspect = aspectId(PRIMALS.get(i));
-            icon(g, aspect, width / 2 - 3 * 24 + i * 24 + 3, 11, 16);
-            icon(g, aspect, primalX(i) + 4, top - 16, 12);
+        int headIcon = Math.min(12, step() - 3);
+        for (int i = 0; i < primals.size(); i++) {
+            String aspect = primals.get(i);
+            icon(g, aspect, filterX(i) + 3, 11, 16);
+            icon(g, aspect, primalX(i) - 2 + (step() - 1 - headIcon) / 2, top - 16 + (12 - headIcon) / 2, headIcon);
             if (aspect.equals(filter)) {
-                g.fill(width / 2 - 3 * 24 + i * 24, 31, width / 2 - 3 * 24 + i * 24 + 22, 32, 0xFFFFFFFF);
+                g.fill(filterX(i), 31, filterX(i) + 22, 32, 0xFFFFFFFF);
             }
         }
         if (filter.equals("all")) {
-            g.fill(width / 2 - 4 * 24, 31, width / 2 - 4 * 24 + 22, 32, 0xFFFFFFFF);
+            g.fill(filterX(-1), 31, filterX(-1) + 22, 32, 0xFFFFFFFF);
         }
         int head = 0xFFAAAAAA;
         g.drawString(font, Component.translatable("nodeatlas.screen.position"), left + 28, TOP - 14, head, false);
@@ -185,34 +232,43 @@ final class NodeListScreen extends Screen {
         g.drawString(font, Component.translatable("nodeatlas.screen.other"), otherX(), top - 14, head, false);
 
         TrackedNode marked = NodeLog.marked();
+        TrackedNode hovered = null;
+        TrackedNode hoveredType = null;
         for (int r = 0; r < rowCount && scroll + r < shown.size(); r++) {
             TrackedNode n = shown.get(scroll + r);
             int y = top + r * rowHeight + 2;
             boolean isMarked = marked != null && marked.sameSpot(n.dimension(), n.pos());
             int colour = isMarked ? 0xFF55FFFF : 0xFFFFFFFF;
-            g.drawString(font, String.valueOf((int) Math.round(flatDistance(n))), left + 2, y, colour, false);
+            g.drawString(font, AtlasView.distanceText(distance(n)), left + 2, y, colour, false);
             g.drawString(font, fit(n.pos().getX() + " " + n.pos().getY() + " " + n.pos().getZ(), 70), left + 28, y, colour, false);
+            if (mouseX >= left && mouseX < left + 98 && mouseY >= y - 2 && mouseY < y - 2 + ROW_H) {
+                hovered = n;
+            }
+            boolean inRow = mouseY >= y - 2 && mouseY < y - 2 + rowHeight;
+            if (inRow && (mouseX >= left + 100 && mouseX < left + 174 || mouseX >= otherX() && mouseX < otherX() + 30)) {
+                hoveredType = n;
+            }
             Component type = Component.translatable("nodeatlas.type." + n.type());
             if (n.modifier().isPresent()) {
                 type = Component.translatable("nodeatlas.type_modified", Component.translatable("nodeatlas.modifier." + n.modifier().get()), type);
             }
             g.drawString(font, fit(type.getString(), 74), left + 100, y, n.tools().isEmpty() && !n.drainerNearby() ? colour : 0xFFFFAA00, false);
-            for (int i = 0; i < PRIMALS.size(); i++) {
-                int amount = n.amount(aspectId(PRIMALS.get(i)));
+            for (int i = 0; i < primals.size(); i++) {
+                int amount = n.amount(primals.get(i));
                 if (amount > 0) {
-                    g.drawString(font, String.valueOf(amount), primalX(i) + 4, y + (compact ? ROW_H : 0), colour, false);
+                    g.drawString(font, String.valueOf(amount), primalX(i) + (step() >= 23 ? 4 : 1), y + (compact ? ROW_H : 0), colour, false);
                 }
             }
             int ox = otherX();
             for (Map.Entry<String, Integer> e : n.aspects().entrySet()) {
-                if (PRIMALS.stream().noneMatch(p -> aspectId(p).equals(e.getKey())) && ox < otherX() + 28) {
+                if (!primals.contains(e.getKey()) && ox < otherX() + 28) {
                     icon(g, e.getKey(), ox, y - 1 + (compact ? ROW_H : 0), 8);
                     ox += 9;
                 }
             }
         }
         if (shown.isEmpty()) {
-            Component hint = Component.translatable("nodeatlas.screen.empty");
+            Component hint = emptyHint();
             g.drawString(font, hint, (width - font.width(hint)) / 2, TOP + 20, 0xFFAAAAAA, false);
         }
         int by = top + rowCount * rowHeight + 8;
@@ -221,10 +277,70 @@ final class NodeListScreen extends Screen {
         g.drawString(font, dim, (left + 16 + dimensionNextX() - font.width(dim)) / 2, by + 5, 0xFFFFFFFF, false);
         String count = shown.isEmpty() ? "0" : (scroll + 1) + "-" + Math.min(shown.size(), scroll + rowCount) + " / " + shown.size();
         g.drawString(font, count, width / 2 - font.width(count) / 2, by + 22, 0xFFAAAAAA, false);
+        if (hovered != null) {
+            g.renderComponentTooltip(font, where(hovered), mouseX, mouseY);
+        } else if (hoveredType != null) {
+            g.renderComponentTooltip(font, details(hoveredType), mouseX, mouseY);
+        }
+    }
+
+    /**
+     * The full position and distance of a row, and when it was last scanned (the original's distance tooltip), shown
+     * when its position or distance is hovered.
+     */
+    private List<Component> where(TrackedNode n) {
+        double d = distance(n);
+        BlockPos p = n.pos();
+        Component place = Double.isNaN(d) ? Component.translatable("nodeatlas.screen.where_other", p.getX(), p.getY(), p.getZ())
+                : Component.translatable("nodeatlas.screen.where", p.getX(), p.getY(), p.getZ(), Math.round(d));
+        String time = AtlasView.scannedAt(n.seen(), java.time.ZoneId.systemDefault(), java.util.Locale.getDefault());
+        return List.of(place, Component.translatable("nodeatlas.screen.last_scanned", time).withStyle(ChatFormatting.GRAY));
+    }
+
+    /** The original's type tooltip: every compound aspect with its amount, the node type and its state. */
+    private List<Component> details(TrackedNode n) {
+        List<Component> lines = new ArrayList<>();
+        lines.add(Component.translatable("nodeatlas.screen.compounds").withStyle(ChatFormatting.DARK_GREEN));
+        Map<String, Integer> compounds = AtlasView.compounds(n.aspects(), primals);
+        if (compounds.isEmpty()) {
+            lines.add(Component.translatable("nodeatlas.screen.none"));
+        }
+        compounds.forEach((aspect, amount) -> {
+            String fallback = aspect.substring(aspect.indexOf(':') + 1);
+            lines.add(Component.translatable("nodeatlas.screen.aspect_amount",
+                    Component.translatableWithFallback(AtlasView.aspectKey(aspect), fallback), amount));
+        });
+        lines.add(Component.translatable("nodeatlas.screen.type_line", Component.translatable("nodeatlas.type." + n.type()))
+                .withStyle(ChatFormatting.DARK_GREEN));
+        n.modifier().ifPresent(m -> lines.add(Component.translatable("nodeatlas.screen.state_line",
+                Component.translatable("nodeatlas.modifier." + m)).withStyle(ChatFormatting.DARK_RED)));
+        return lines;
+    }
+
+    private Component emptyHint() {
+        var level = Minecraft.getInstance().level;
+        var scanner = level == null ? java.util.Optional.<net.minecraft.world.item.Item>empty() : ScanItems.firstScanner(level.registryAccess());
+        String key = AtlasView.emptyKey(dimensionHasNodes, scanner.isPresent(), NodeConfig.GOGGLE_SCAN.get());
+        return scanner.isPresent() && key.equals("nodeatlas.screen.empty")
+                ? Component.translatable(key, scanner.get().getDefaultInstance().getHoverName()) : Component.translatable(key);
+    }
+
+    private double distance(TrackedNode n) {
+        Double d = distances.get(n);
+        return d == null ? Double.NaN : d;
+    }
+
+    private int filterX(int i) {
+        int extra = Math.max(0, primals.size() - AtlasView.BASE_PRIMALS.size());
+        return width / 2 - 3 * 24 - extra * 12 + i * 24;
+    }
+
+    private int step() {
+        return AtlasView.columnStep(primals.size(), otherX() - (left + (compact ? 2 : 176)) - 4);
     }
 
     private int primalX(int i) {
-        return left + (compact ? 2 : 176) + i * 23;
+        return left + (compact ? 2 : 176) + i * step();
     }
 
     private int otherX() {
@@ -237,20 +353,6 @@ final class NodeListScreen extends Screen {
 
     private int dimensionNextX() {
         return Math.min(left + 124, pageX() - 18);
-    }
-
-    private static String aspectId(String primal) {
-        return "thaumaturge:" + primal;
-    }
-
-    private double flatDistance(TrackedNode n) {
-        var p = Minecraft.getInstance().player;
-        if (p == null) {
-            return 0;
-        }
-        double dx = n.pos().getX() + 0.5 - p.getX();
-        double dz = n.pos().getZ() + 0.5 - p.getZ();
-        return Math.sqrt(dx * dx + dz * dz);
     }
 
     /** Draws an aspect's own Thaumaturge icon (32x32 texture) at the given size, if the aspect is known here. */

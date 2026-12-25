@@ -98,6 +98,8 @@ final class DevHarness {
     private static void build() {
         STEPS.add(() -> {
             Minecraft mc = Minecraft.getInstance();
+            // No movement tutorial toast over the shots.
+            mc.getTutorial().setStep(net.minecraft.client.tutorial.TutorialSteps.NONE);
             var p = mc.player;
             p.setXRot(0);
             p.setYRot(0);
@@ -157,6 +159,131 @@ final class DevHarness {
         });
         STEPS.add(() -> shot("arrow"));
         STEPS.add(() -> LOG.info("NTTEST maps: {}", com.nodetracker.map.MapMarkers.report()));
+        // Pointer styles (nodeatlas-arrow-r1): every style close (soft pulse) and far, the plain red arrow, the config
+        // screen with every setting name, and JourneyMap with labels on. Shots at 1920x1080, GUI scale 3.
+        STEPS.add(() -> display(1920, 1080, 3));
+        STEPS.add(() -> {
+            Minecraft mc = Minecraft.getInstance();
+            mc.setScreen(null);
+            mc.player.setYRot(150);
+            mc.player.setXRot(-8);
+        });
+        for (ArrowStyle style : ArrowStyle.values()) {
+            STEPS.add(() -> NodeConfig.ARROW_STYLE.set(style));
+            STEPS.add(() -> shot("style_" + style.folder + "_close"));
+        }
+        STEPS.add(() -> {
+            // Page picture: the node in view to one side, the brass compass pointing at it.
+            Minecraft mc = Minecraft.getInstance();
+            NodeConfig.ARROW_STYLE.set(ArrowStyle.COMPASS);
+            var to = net.minecraft.world.phys.Vec3.atCenterOf(node).subtract(mc.player.getEyePosition());
+            mc.player.setYRot((float) Math.toDegrees(Math.atan2(-to.x, to.z)) - 32);
+            mc.player.setXRot(4);
+        });
+        STEPS.add(() -> shot("upload_arrow"));
+        STEPS.add(() -> {
+            Minecraft mc = Minecraft.getInstance();
+            var server = mc.getSingleplayerServer();
+            var id = mc.player.getUUID();
+            double x = node.getX() + 14.5;
+            double y = mc.player.getY() + 6;
+            double z = node.getZ() - 12.5;
+            server.execute(() -> {
+                var sp = server.getPlayerList().getPlayer(id);
+                sp.getAbilities().flying = true;
+                sp.onUpdateAbilities();
+                sp.teleportTo(x, y, z);
+            });
+        });
+        STEPS.add(() -> {
+            Minecraft mc = Minecraft.getInstance();
+            mc.player.setYRot(20);
+            mc.player.setXRot(-12);
+        });
+        for (ArrowStyle style : ArrowStyle.values()) {
+            STEPS.add(() -> NodeConfig.ARROW_STYLE.set(style));
+            STEPS.add(() -> shot("style_" + style.folder + "_far"));
+        }
+        STEPS.add(() -> NodeConfig.ALT_ARROW.set(true));
+        STEPS.add(() -> shot("style_plain_red"));
+        STEPS.add(() -> {
+            NodeConfig.ALT_ARROW.set(false);
+            NodeConfig.ARROW_STYLE.set(ArrowStyle.COMPASS);
+            NodeConfig.ARROW_SIZE.set(1.5);
+        });
+        STEPS.add(() -> shot("style_compass_size15"));
+        STEPS.add(() -> NodeConfig.ARROW_SIZE.set(1.0));
+        STEPS.add(() -> {
+            Minecraft mc = Minecraft.getInstance();
+            var cfg = net.neoforged.fml.config.ModConfigs.getModConfigs(NodeTracker.MODID).getFirst();
+            var parent = new net.neoforged.neoforge.client.gui.ConfigurationScreen(NodeTracker.container, null);
+            mc.setScreen(new net.neoforged.neoforge.client.gui.ConfigurationScreen.ConfigurationSectionScreen(parent,
+                    net.neoforged.fml.config.ModConfig.Type.CLIENT, cfg, net.minecraft.network.chat.Component.literal("Node Atlas")));
+        });
+        STEPS.add(() -> shot("config"));
+        STEPS.add(() -> display(1920, 1080, 2));
+        STEPS.add(() -> shot("config_scale2"));
+        STEPS.add(() -> display(1920, 1080, 3));
+        STEPS.add(() -> {
+            NodeConfig.MAP_LABELS.set(true);
+            Minecraft mc = Minecraft.getInstance();
+            mc.setScreen(null);
+            try {
+                mc.setScreen((net.minecraft.client.gui.screens.Screen) Class.forName("journeymap.client.ui.fullscreen.Fullscreen")
+                        .getConstructor().newInstance());
+            } catch (ReflectiveOperationException | LinkageError | ClassCastException e) {
+                LOG.info("NTTEST no JourneyMap fullscreen: {}", e.toString());
+            }
+        });
+        STEPS.add(() -> {
+            // JourneyMap's first open of a version shows its About page instead of the map; open the map again.
+            Minecraft mc = Minecraft.getInstance();
+            if (mc.screen != null && !mc.screen.getClass().getName().equals("journeymap.client.ui.fullscreen.Fullscreen")) {
+                LOG.info("NTTEST JourneyMap showed {}, opening the map again", mc.screen.getClass().getName());
+                mc.setScreen(null);
+                try {
+                    mc.setScreen((net.minecraft.client.gui.screens.Screen) Class.forName("journeymap.client.ui.fullscreen.Fullscreen")
+                            .getConstructor().newInstance());
+                } catch (ReflectiveOperationException | LinkageError | ClassCastException e) {
+                    LOG.info("NTTEST no JourneyMap fullscreen: {}", e.toString());
+                }
+            }
+        });
+        STEPS.add(() -> {
+        });
+        STEPS.add(() -> shot("journeymap_labels"));
+        STEPS.add(() -> {
+            NodeConfig.MAP_LABELS.set(false);
+            Minecraft.getInstance().setScreen(null);
+        });
+    }
+
+    /** Window size and GUI scale for the style shots: the OS may keep the hidden window's size, so drive the resize. */
+    private static void display(int w, int h, int scale) {
+        Minecraft mc = Minecraft.getInstance();
+        var win = mc.getWindow();
+        org.lwjgl.glfw.GLFW.glfwSetWindowSize(win.getWindow(), w, h);
+        if (win.getWidth() != w || win.getHeight() != h) {
+            resizeCall(win, "onResize", win.getWindow(), w, h);
+            resizeCall(win, "onFramebufferResize", win.getWindow(), w, h);
+        }
+        mc.options.guiScale().set(scale);
+        mc.resizeDisplay();
+        LOG.info("NTTEST display {}x{} scale {} -> {}x{} gui {}", w, h, scale, win.getWidth(), win.getHeight(), win.getGuiScale());
+    }
+
+    private static void resizeCall(com.mojang.blaze3d.platform.Window win, String name, long handle, int w, int h) {
+        try {
+            for (var m : com.mojang.blaze3d.platform.Window.class.getDeclaredMethods()) {
+                if (m.getName().equals(name) && m.getParameterCount() == 3) {
+                    m.setAccessible(true);
+                    m.invoke(win, handle, w, h);
+                    return;
+                }
+            }
+        } catch (ReflectiveOperationException e) {
+            LOG.info("NTTEST resize call {} failed: {}", name, e.toString());
+        }
     }
 
     private static void shot(String name) {

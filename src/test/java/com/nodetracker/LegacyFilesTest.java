@@ -23,6 +23,36 @@ public final class LegacyFilesTest {
         check("config copied", LegacyFiles.adopt(oldCfg, newCfg) && Files.readString(newCfg).equals("arrowSize = 3\n"));
     }
 
+    @org.junit.jupiter.api.Test
+    void deletedWorldTakesItsLog(@org.junit.jupiter.api.io.TempDir Path game) throws Exception {
+        Path log = LegacyFiles.worldLog(game, "Old Base", 42L);
+        Files.writeString(log, "[]");
+        Files.writeString(log.resolveSibling("nodes-7.json"), "[]");
+        Path old = game.resolve("nodeatlas").resolve("Old Base").resolve("nodes.json");
+        Files.createDirectories(old.getParent());
+        Files.writeString(old, "[]");
+        Path other = LegacyFiles.worldLog(game, "Keep Me", 1L);
+        Files.writeString(other, "[]");
+        LegacyFiles.forgetWorld(game, "Old Base");
+        check("world log folder deleted", !Files.exists(log.getParent()));
+        check("0.3.0 log of the save deleted", !Files.exists(old) && !Files.exists(old.getParent()));
+        check("other world kept", Files.exists(other));
+        check("worlds folder kept", Files.isDirectory(game.resolve("nodeatlas/worlds")));
+        LegacyFiles.forgetWorld(game, "Never Played");
+        LegacyFiles.forgetWorld(game, "..");
+        check("odd names delete nothing", Files.exists(other) && Files.isDirectory(game.resolve("nodeatlas")));
+    }
+
+    @org.junit.jupiter.api.Test
+    void sharedOldFolderStays(@org.junit.jupiter.api.io.TempDir Path game) throws Exception {
+        Files.createDirectories(game.resolve("saves").resolve("A_B"));
+        Path old = game.resolve("nodeatlas").resolve("A_B").resolve("nodes.json");
+        Files.createDirectories(old.getParent());
+        Files.writeString(old, "[]");
+        LegacyFiles.forgetWorld(game, "A+B");
+        check("an old folder another save maps to stays", Files.exists(old));
+    }
+
     private static void check(String name, boolean ok) {
         System.out.println((ok ? "PASS " : "FAIL ") + name);
         if (!ok) {
