@@ -12,6 +12,7 @@ import journeymap.api.v2.common.JourneyMapPlugin;
 import journeymap.api.v2.client.display.Context;
 import journeymap.api.v2.client.display.MarkerOverlay;
 import journeymap.api.v2.client.model.MapImage;
+import journeymap.api.v2.client.model.TextProperties;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
@@ -69,6 +70,8 @@ public final class JourneyMapMarkers implements IClientPlugin {
             marker.setTitle(name + "\n" + MarkerStyle.coords(node));
             if (labels) {
                 marker.setLabel(name);
+                // JourneyMap centres a label on its marker: move it down, clear of the icon.
+                marker.setTextProperties(new TextProperties().setOffsetY((int) Math.ceil(style.size() * 0.75) + 8));
             }
             marker.setOverlayGroupName("Aura Nodes");
             marker.setDisplayOrder(MarkerStyle.isMarked(node) ? 101 : 100);

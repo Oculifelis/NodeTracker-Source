@@ -1,6 +1,8 @@
 package com.nodetracker;
 
 import com.leclowndu93150.thaumaturge.registry.TTItems;
+import java.util.Optional;
+import net.minecraft.core.Holder;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
@@ -20,5 +22,14 @@ final class ScanItems {
             return held.is(TTItems.THAUMOMETER.get());
         }
         return held.is(SCANNERS);
+    }
+
+    /** The first item that can scan here, for the empty list message; empty when held items cannot scan. */
+    static Optional<Item> firstScanner(HolderLookup.Provider registries) {
+        if (AtlasTags.missing(SCANNERS, registries)) {
+            return Optional.of(TTItems.THAUMOMETER.get());
+        }
+        return registries.lookup(Registries.ITEM).flatMap(r -> r.get(SCANNERS))
+                .flatMap(set -> set.stream().findFirst()).map(Holder::value);
     }
 }

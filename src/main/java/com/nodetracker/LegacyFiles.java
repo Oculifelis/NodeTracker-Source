@@ -55,6 +55,39 @@ public final class LegacyFiles {
         return log;
     }
 
+    /**
+     * The original's SaveDeletionEvent: deleting a save also deletes its node log, so a new world of the same name starts
+     * empty. The 0.3.0 log of that save goes too, unless its old folder name could belong to another save or a server.
+     */
+    public static void forgetWorld(Path game, String name) {
+        try {
+            Path worlds = game.resolve("nodeatlas/worlds").toAbsolutePath().normalize();
+            Path folder = worlds.resolve(name).normalize();
+            if (!name.isEmpty() && worlds.equals(folder.getParent()) && Files.isDirectory(folder)) {
+                try (var all = Files.walk(folder)) {
+                    for (Path p : all.sorted(java.util.Comparator.reverseOrder()).toList()) {
+                        Files.deleteIfExists(p);
+                    }
+                }
+            }
+            String legacy = legacyName(name);
+            if (!sharedName(game, legacy, name)) {
+                for (Path old : legacyLogs(game, legacy)) {
+                    Files.deleteIfExists(old);
+                    try (var rest = Files.list(old.getParent())) {
+                        if (rest.findAny().isEmpty()) {
+                            Files.delete(old.getParent());
+                        }
+                    } catch (java.nio.file.NoSuchFileException gone) {
+                        // There was no old folder.
+                    }
+                }
+            }
+        } catch (IOException | RuntimeException e) {
+            NodeTracker.LOG.warn("Could not delete the node log of deleted world {}", name, e);
+        }
+    }
+
     /** The log folder name 0.3.0 and older used for a save folder or a host_port pair. */
     static String legacyName(String name) {
         return name.replaceAll(KEPT, "_");

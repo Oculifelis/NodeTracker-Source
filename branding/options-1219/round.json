@@ -1,0 +1,9 @@
+{"title":"Node Atlas banner","project":"Node Atlas","owner":"Node Atlas local_81645571-d469-4858-a5aa-7edf5d0deed6",
+"whats_new":"You asked for a new banner whose background fits the idea of a Node Atlas. Here are four finished ones. The gold title, its size and the gold frame are the same as on the other Thaumaturge addons, and only the background changes. Mark the one you want Good and it replaces the banner on the page and in the mod list. If none fit, say what is off in a note.",
+"items":[
+{"id":"1-star-chart","title":"1. Star chart","ask":"Use this one?","detail":"A night sky with aura nodes as the stars, joined by ley lines like a constellation, over engraved chart arcs. The nodes follow the shapes they have in game. The second picture is the current banner.",
+ "images":[{"src":"option_1_1280x400.png","caption":"Option 1, star chart"},{"src":"../banner_1280x400.png","caption":"Current banner, for comparison"}]},
+{"id":"2-atlas-page","title":"2. Old atlas page","ask":"Use this one?","detail":"An old brown map with contour lines and a compass rose. The nodes burn holes through the page, and dotted red routes run between them.","images":[{"src":"option_2_1280x400.png","caption":"Option 2, old atlas page"}]},
+{"id":"3-great-node","title":"3. The great node","ask":"Use this one?","detail":"One big aura node sits behind the title, with aspect-coloured wisps circling it on brass rings like an astrolabe.","images":[{"src":"option_3_1280x400.png","caption":"Option 3, the great node"}]},
+{"id":"4-ley-currents","title":"4. Ley currents","ask":"Use this one?","detail":"Ley energy seen from above as glowing rivers that meet at the nodes, with brass survey markers and sight lines. It stays closest to the teal of the current banner.","images":[{"src":"option_4_1280x400.png","caption":"Option 4, ley currents"}]}
+]}
